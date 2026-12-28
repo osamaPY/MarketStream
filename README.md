@@ -22,6 +22,9 @@ it became known) and a finite float `value`.
   are left out.
 - `history(series_id, period)` returns every vintage for one period, oldest
   release first.
+- `write_as_of_parquet(store, series_id, as_of_dates, path)` writes an as-of
+  panel (columns `as_of`, `period`, `released_at`, `value`) to Parquet for
+  pandas, Polars or DuckDB. It needs the optional `parquet` extra.
 - `close()` (or a `with` block) closes the SQLite connection.
 
 ## Storage schema
@@ -51,6 +54,53 @@ SYN:GDP_Q,2024-03-31,2024-04-26,101.0
 SYN:GDP_Q,2024-03-31,2024-05-30,102.5
 ```
 
+## Parquet export
+
+`write_as_of_parquet(store, series_id, as_of_dates, path)` writes an as-of
+panel for one series to a Parquet file. For each snapshot date it has one row
+per period with a release on or before that date, using the value known then.
+Snapshot dates must be unique and are written in ascending order. It returns
+the row count.
+
+| column | type | meaning |
+|---|---|---|
+| `as_of` | date32 | snapshot date |
+| `period` | date32 | period the value describes |
+| `released_at` | date32 | date that value was released |
+| `value` | float64 | value known on `as_of` |
+
+Snapshot dates with no released periods produce no rows. The file is written
+through a temporary file in the same directory, so an existing export is only
+replaced once the new file is complete. It needs `pyarrow`
+(`pip install "marketstream[parquet]"`).
+
+```python
+from datetime import date
+from marketstream import Observation, PointInTimeStore, write_as_of_parquet
+
+with PointInTimeStore("market.db") as store:
+    store.ingest([
+        Observation("SYN:GDP_Q", date(2024, 3, 31), date(2024, 4, 26), 101.0),
+        Observation("SYN:GDP_Q", date(2024, 3, 31), date(2024, 5, 30), 102.5),
+    ])
+    rows = write_as_of_parquet(
+        store,
+        "SYN:GDP_Q",
+        [date(2024, 4, 26), date(2024, 5, 30)],
+        "gdp_panel.parquet",
+    )
+    print(rows)
+```
+
+Output:
+
+```text
+2
+```
+
+DuckDB reads the file directly, for example
+`SELECT * FROM read_parquet('gdp_panel.parquet')`.
+
 ## Example
 
 Synthetic GDP revisions:
@@ -76,17 +126,25 @@ Output:
 ```
 
 The same data is in `examples/releases.csv`; `store.ingest_csv(path)` loads it.
-`python examples/demo.py` runs a longer revision, replay and conflict example
-on that file. Run it with `PYTHONPATH=.` if the package is not installed.
+`python examples/demo.py` runs a longer revision, replay, conflict and Parquet
+export example on that file. It needs pyarrow from the `dev` or `parquet`
+extra. Run it with `PYTHONPATH=.` if the package is not installed.
 
 ## Install
 
-Requires Python 3.10+ and has no runtime dependencies.
+Requires Python 3.10+ and has no runtime dependencies. Parquet export needs
+the optional `parquet` extra (pyarrow).
 
 Install the tagged release from GitHub:
 
 ```powershell
-pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.2.0"
+pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.3.0"
+```
+
+With Parquet export:
+
+```powershell
+pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.3.0"
 ```
 
 For development:
@@ -106,14 +164,16 @@ pytest
 
 The tests cover observation validation, revisions, as-of boundaries, exact
 duplicates, conflicts and batch rollback, series isolation, CSV parsing and
-error lines, reopening a file database, and closing the connection.
+error lines, Parquet panel export, reopening a file database, and closing the
+connection.
 
 ## Limits
 
 - Dates only (`date` objects). Intraday timestamps and time zones are not
   modelled yet.
-- One process, one SQLite file. No live feed, streaming ingest or Parquet/DuckDB
-  export yet.
+- One process, one SQLite file. No live feed or streaming ingest yet.
+- Parquet export writes an as-of panel for one series at a list of snapshot
+  dates. DuckDB can read the file directly.
 - CSV input only; the whole file is read into memory before the single
   transaction.
 - `released_at` is a date, not a timestamp, so two different updates on the

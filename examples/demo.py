@@ -1,7 +1,15 @@
+import tempfile
 from datetime import date
 from pathlib import Path
 
-from marketstream import ConflictError, Observation, PointInTimeStore
+import pyarrow.parquet as pq
+
+from marketstream import (
+    ConflictError,
+    Observation,
+    PointInTimeStore,
+    write_as_of_parquet,
+)
 
 DATA = Path(__file__).with_name("releases.csv")
 
@@ -35,6 +43,17 @@ def main() -> None:
             )
         except ConflictError as exc:
             print(f"conflict rejected: {exc}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            panel = Path(tmp) / "gdp_panel.parquet"
+            count = write_as_of_parquet(
+                store,
+                "SYN:GDP_Q",
+                [date(2024, 4, 26), date(2024, 5, 30), date(2024, 7, 26)],
+                panel,
+            )
+            columns = ", ".join(pq.read_schema(panel).names)
+            print(f"parquet panel: {count} rows ({columns})")
 
 
 if __name__ == "__main__":
