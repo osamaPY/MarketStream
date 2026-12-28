@@ -141,6 +141,25 @@ class PointInTimeStore:
             for released_at, value in rows
         ]
 
+    def observations(self, series_id: str) -> list[Observation]:
+        """Return every released observation for one series, oldest period first."""
+        validate_series_id(series_id)
+        rows = self._conn.execute(
+            "SELECT period, released_at, value FROM observations"
+            " WHERE series_id = ?"
+            " ORDER BY period, released_at",
+            (series_id,),
+        ).fetchall()
+        return [
+            Observation(
+                series_id=series_id,
+                period=date.fromisoformat(period),
+                released_at=date.fromisoformat(released_at),
+                value=value,
+            )
+            for period, released_at, value in rows
+        ]
+
     def close(self) -> None:
         self._conn.close()
 

@@ -22,6 +22,11 @@ it became known) and a finite float `value`.
   are left out.
 - `history(series_id, period)` returns every vintage for one period, oldest
   release first.
+- `observations(series_id)` returns every released row for one series, oldest
+  period first.
+- `check_series(store, series_id, frequency="quarterly")` returns a
+  `QualityReport`: expected periods missing between the first and last stored
+  period, and observations released before their period.
 - `write_as_of_parquet(store, series_id, as_of_dates, path)` writes an as-of
   panel (columns `as_of`, `period`, `released_at`, `value`) to Parquet for
   pandas, Polars or DuckDB. It needs the optional `parquet` extra.
@@ -125,6 +130,39 @@ Output:
 [(datetime.date(2024, 3, 31), 101.0)]
 ```
 
+## Data quality
+
+`check_series(store, series_id, frequency="quarterly")` checks one series at
+`daily`, `weekly`, `monthly`, `quarterly` or `annual` cadence. It lists periods
+expected between the first and last stored period that are missing, and
+observations whose `released_at` is before their `period`. `report.ok` is true
+only when both lists are empty.
+
+Monthly, quarterly and annual steps keep the calendar day of the first stored
+period, clamped to month end. If the first period is the last day of its
+month, later expected periods are also month ends (so quarter ends like
+2024-06-30, 2024-09-30, 2024-12-31 line up). An empty series has no missing
+periods and no early releases.
+
+```python
+from datetime import date
+from marketstream import Observation, PointInTimeStore, check_series
+
+with PointInTimeStore("market.db") as store:
+    store.ingest([
+        Observation("SYN:GDP_Q", date(2024, 3, 31), date(2024, 4, 26), 101.0),
+        Observation("SYN:GDP_Q", date(2024, 9, 30), date(2024, 10, 25), 104.0),
+    ])
+    report = check_series(store, "SYN:GDP_Q", "quarterly")
+    print(report.missing_periods, report.ok)
+```
+
+Output:
+
+```text
+(datetime.date(2024, 6, 30),) False
+```
+
 The same data is in `examples/releases.csv`; `store.ingest_csv(path)` loads it.
 `python examples/demo.py` runs a longer revision, replay, conflict and Parquet
 export example on that file. It needs pyarrow from the `dev` or `parquet`
@@ -138,13 +176,13 @@ the optional `parquet` extra (pyarrow).
 Install the tagged release from GitHub:
 
 ```powershell
-pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.3.0"
+pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.4.0"
 ```
 
 With Parquet export:
 
 ```powershell
-pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.3.0"
+pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.4.0"
 ```
 
 For development:
@@ -164,8 +202,8 @@ pytest
 
 The tests cover observation validation, revisions, as-of boundaries, exact
 duplicates, conflicts and batch rollback, series isolation, CSV parsing and
-error lines, Parquet panel export, reopening a file database, and closing the
-connection.
+error lines, Parquet panel export, data-quality checks, reopening a file
+database, and closing the connection.
 
 ## Limits
 

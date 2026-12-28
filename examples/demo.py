@@ -8,6 +8,7 @@ from marketstream import (
     ConflictError,
     Observation,
     PointInTimeStore,
+    check_series,
     write_as_of_parquet,
 )
 
@@ -32,6 +33,12 @@ def main() -> None:
         print("vintages for 2024-03-31:")
         for row in store.history("SYN:GDP_Q", date(2024, 3, 31)):
             print(f"  released {row.released_at.isoformat()}: {row.value:.1f}")
+
+        quality = check_series(store, "SYN:GDP_Q", "quarterly")
+        print(
+            f"quality SYN:GDP_Q: {quality.period_count} periods,"
+            f" {quality.observation_count} observations, ok={quality.ok}"
+        )
 
         try:
             store.ingest(
