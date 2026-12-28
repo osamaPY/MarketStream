@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from .csv_io import read_observations_csv
 from .observations import Observation, validate_date, validate_series_id
 
 _SCHEMA = """
@@ -85,6 +86,10 @@ class PointInTimeStore:
                 )
                 inserted += 1
         return IngestResult(inserted=inserted, duplicates=duplicates)
+
+    def ingest_csv(self, path: str | Path) -> IngestResult:
+        """Read observations from a CSV file and ingest them in one transaction."""
+        return self.ingest(read_observations_csv(path))
 
     def as_of(self, series_id: str, as_of: date) -> list[Observation]:
         """Return each period's latest value released on or before as_of."""
