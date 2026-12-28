@@ -1,27 +1,17 @@
 from datetime import date
+from pathlib import Path
 
 from marketstream import ConflictError, Observation, PointInTimeStore
 
+DATA = Path(__file__).with_name("releases.csv")
+
 
 def main() -> None:
-    q1_first = Observation(
-        "SYN:GDP_Q", date(2024, 3, 31), date(2024, 4, 26), 101.0
-    )
-    q1_revision = Observation(
-        "SYN:GDP_Q", date(2024, 3, 31), date(2024, 5, 30), 102.5
-    )
-    q1_second = Observation(
-        "SYN:GDP_Q", date(2024, 3, 31), date(2024, 6, 27), 102.1
-    )
-    q2_first = Observation(
-        "SYN:GDP_Q", date(2024, 6, 30), date(2024, 7, 26), 103.4
-    )
-
     with PointInTimeStore() as store:
-        result = store.ingest([q1_first, q1_revision, q1_second, q2_first])
+        result = store.ingest_csv(DATA)
         print(f"ingested {result.inserted} rows, skipped {result.duplicates} duplicates")
 
-        replay = store.ingest([q1_first, q2_first])
+        replay = store.ingest_csv(DATA)
         print(f"replay inserted {replay.inserted}, skipped {replay.duplicates} duplicates")
 
         for as_of in (date(2024, 4, 26), date(2024, 5, 30), date(2024, 7, 26)):
