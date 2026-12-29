@@ -21,6 +21,19 @@ def validate_date(value: object, field: str) -> date:
     return value
 
 
+def parse_iso_date(value: object, field: str) -> date:
+    cleaned = value.strip() if isinstance(value, str) else None
+    parsed = None
+    if cleaned is not None:
+        try:
+            parsed = date.fromisoformat(cleaned)
+        except ValueError:
+            parsed = None
+    if parsed is None or parsed.isoformat() != cleaned:
+        raise ValueError(f"invalid {field} {value!r}, expected YYYY-MM-DD")
+    return parsed
+
+
 @dataclass(frozen=True)
 class Observation:
     """One released value for a series and observation period.

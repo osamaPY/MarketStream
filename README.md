@@ -17,6 +17,11 @@ it became known) and a finite float `value`.
 - `ingest_csv(path)` reads a CSV file with columns `series_id, period,
   released_at, value` (any order) and ingests it in one transaction, so a bad
   row leaves the store unchanged.
+- `ingest_jsonl(path, batch_size=1000)` streams a JSON Lines feed and commits
+  one transaction per batch, so a growing file can be ingested again without
+  loading it all at once.
+- `ingest_stream(observations, batch_size=1000)` does the same for any
+  iterable of observations.
 - `replay_releases(store, observations)` ingests a history one release date
   at a time, oldest first, and returns a `ReplayResult` with the committed
   release dates and insert/duplicate totals.
@@ -61,6 +66,26 @@ series_id,period,released_at,value
 SYN:GDP_Q,2024-03-31,2024-04-26,101.0
 SYN:GDP_Q,2024-03-31,2024-05-30,102.5
 ```
+
+## JSON Lines feed
+
+`ingest_jsonl(path, batch_size=1000)` reads a feed with one JSON object per
+line, in any key order:
+
+```json
+{"series_id": "SYN:GDP_Q", "period": "2024-03-31", "released_at": "2024-04-26", "value": 101.0}
+```
+
+Dates are `YYYY-MM-DD`, the value is a finite JSON number, and blank lines are
+ignored. Each line must have exactly the four fields; a bad line, missing
+field or unexpected field raises `ValueError` with the file line number.
+`iter_observations_jsonl(path)` yields the same records one by one.
+
+`ingest_stream` and `ingest_jsonl` commit every `batch_size` rows in their own
+transaction. An error in a later batch leaves earlier batches stored, and
+rows already in the store count as duplicates, so running the ingest again
+after fixing the feed resumes where it failed. A conflict still rolls back
+only the batch it happens in.
 
 ## Replay and recovery
 
@@ -198,7 +223,8 @@ Output:
 (datetime.date(2024, 6, 30),) False
 ```
 
-The same data is in `examples/releases.csv`; `store.ingest_csv(path)` loads it.
+The same data is in `examples/releases.csv` and `examples/releases.jsonl`;
+`store.ingest_csv(path)` and `store.ingest_jsonl(path)` load it.
 `python examples/demo.py` runs a longer revision, replay, conflict and Parquet
 export example on that file. It needs pyarrow from the `dev` or `parquet`
 extra. Run it with `PYTHONPATH=.` if the package is not installed.
@@ -211,13 +237,13 @@ the optional `parquet` extra (pyarrow).
 Install the tagged release from GitHub:
 
 ```powershell
-pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.5.0"
+pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.6.0"
 ```
 
 With Parquet export:
 
 ```powershell
-pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.5.0"
+pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.6.0"
 ```
 
 For development:
@@ -238,18 +264,19 @@ pytest
 The tests cover observation validation, revisions, as-of boundaries, exact
 duplicates, conflicts and batch rollback, chronological replay and partial
 resume, recovery after an uncommitted writer, series isolation, CSV parsing
-and error lines, Parquet panel export, data-quality checks, reopening a file
-database, and closing the connection.
+and error lines, JSON Lines streaming and batch commits, Parquet panel export,
+data-quality checks, reopening a file database, and closing the connection.
 
 ## Limits
 
 - Dates only (`date` objects). Intraday timestamps and time zones are not
   modelled yet.
-- One process, one SQLite file. No live feed or streaming ingest; replay takes
-  the whole history in memory.
+- One process, one SQLite file. No network feed: a feed that appends JSON lines
+  to a file is ingested by polling `ingest_jsonl`. `replay_releases` still
+  loads the whole history to group it by release date.
 - Parquet export writes an as-of panel for one series at a list of snapshot
   dates. DuckDB can read the file directly.
-- CSV input only; the whole file is read into memory before the single
-  transaction.
+- CSV input is read into memory before its single transaction; JSON Lines
+  input is read one batch at a time.
 - `released_at` is a date, not a timestamp, so two different updates on the
   same day for the same period are rejected.

@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import csv
 import math
-from datetime import date
 from pathlib import Path
 
-from .observations import Observation
+from .observations import Observation, parse_iso_date
 
 _COLUMNS = ("series_id", "period", "released_at", "value")
 
@@ -49,25 +48,16 @@ def read_observations_csv(path: str | Path) -> list[Observation]:
                 observations.append(
                     Observation(
                         series_id=row[indexes["series_id"]],
-                        period=_parse_date(row[indexes["period"]], "period"),
-                        released_at=_parse_date(row[indexes["released_at"]], "released_at"),
+                        period=parse_iso_date(row[indexes["period"]], "period"),
+                        released_at=parse_iso_date(
+                            row[indexes["released_at"]], "released_at"
+                        ),
                         value=_parse_value(row[indexes["value"]]),
                     )
                 )
             except ValueError as exc:
                 raise ValueError(f"line {line}: {exc}") from None
         return observations
-
-
-def _parse_date(text: str, field: str) -> date:
-    cleaned = text.strip()
-    try:
-        parsed = date.fromisoformat(cleaned)
-    except ValueError:
-        parsed = None
-    if parsed is None or parsed.isoformat() != cleaned:
-        raise ValueError(f"invalid {field} {cleaned!r}, expected YYYY-MM-DD")
-    return parsed
 
 
 def _parse_value(text: str) -> float:

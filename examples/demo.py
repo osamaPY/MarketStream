@@ -15,12 +15,22 @@ from marketstream import (
 )
 
 DATA = Path(__file__).with_name("releases.csv")
+FEED = Path(__file__).with_name("releases.jsonl")
 
 
 def main() -> None:
     with PointInTimeStore() as store:
         result = store.ingest_csv(DATA)
         print(f"ingested {result.inserted} rows, skipped {result.duplicates} duplicates")
+
+        with PointInTimeStore() as feed_store:
+            first = feed_store.ingest_jsonl(FEED)
+            again = feed_store.ingest_jsonl(FEED)
+            print(
+                f"jsonl feed: ingested {first.inserted} rows,"
+                f" rerun inserted {again.inserted}"
+                f" and skipped {again.duplicates} duplicates"
+            )
 
         history = read_observations_csv(DATA)
         replay = replay_releases(store, history)
