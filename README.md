@@ -17,6 +17,9 @@ it became known) and a finite float `value`.
 - `ingest_csv(path)` reads a CSV file with columns `series_id, period,
   released_at, value` (any order) and ingests it in one transaction, so a bad
   row leaves the store unchanged.
+- `replay_releases(store, observations)` ingests a history one release date
+  at a time, oldest first, and returns a `ReplayResult` with the committed
+  release dates and insert/duplicate totals.
 - `as_of(series_id, as_of)` returns one observation per period: the latest
   value released on or before `as_of`. Periods with no release by that date
   are left out.
@@ -58,6 +61,38 @@ series_id,period,released_at,value
 SYN:GDP_Q,2024-03-31,2024-04-26,101.0
 SYN:GDP_Q,2024-03-31,2024-05-30,102.5
 ```
+
+## Replay and recovery
+
+`replay_releases(store, observations)` groups observations by `released_at`
+and calls `ingest` once per release date in ascending order. Each release date
+is one transaction. If a release date conflicts, earlier dates are already
+stored, the failing date is rolled back and later dates are not attempted.
+Running the same history again skips stored rows, so a replay resumes after an
+error or a restart.
+
+```python
+from datetime import date
+from marketstream import Observation, PointInTimeStore, replay_releases
+
+history = [
+    Observation("SYN:GDP_Q", date(2024, 3, 31), date(2024, 5, 30), 102.5),
+    Observation("SYN:GDP_Q", date(2024, 3, 31), date(2024, 4, 26), 101.0),
+]
+with PointInTimeStore("market.db") as store:
+    result = replay_releases(store, history)
+    print(result.release_dates, result.ingested.inserted)
+```
+
+Output:
+
+```text
+(datetime.date(2024, 4, 26), datetime.date(2024, 5, 30)) 2
+```
+
+The store uses SQLite's default rollback journal, so an uncommitted write from
+a stopped process is discarded on the next open. A failed batch leaves the
+store usable.
 
 ## Parquet export
 
@@ -176,13 +211,13 @@ the optional `parquet` extra (pyarrow).
 Install the tagged release from GitHub:
 
 ```powershell
-pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.4.0"
+pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.5.0"
 ```
 
 With Parquet export:
 
 ```powershell
-pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.4.0"
+pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.5.0"
 ```
 
 For development:
@@ -201,15 +236,17 @@ pytest
 ```
 
 The tests cover observation validation, revisions, as-of boundaries, exact
-duplicates, conflicts and batch rollback, series isolation, CSV parsing and
-error lines, Parquet panel export, data-quality checks, reopening a file
+duplicates, conflicts and batch rollback, chronological replay and partial
+resume, recovery after an uncommitted writer, series isolation, CSV parsing
+and error lines, Parquet panel export, data-quality checks, reopening a file
 database, and closing the connection.
 
 ## Limits
 
 - Dates only (`date` objects). Intraday timestamps and time zones are not
   modelled yet.
-- One process, one SQLite file. No live feed or streaming ingest yet.
+- One process, one SQLite file. No live feed or streaming ingest; replay takes
+  the whole history in memory.
 - Parquet export writes an as-of panel for one series at a list of snapshot
   dates. DuckDB can read the file directly.
 - CSV input only; the whole file is read into memory before the single

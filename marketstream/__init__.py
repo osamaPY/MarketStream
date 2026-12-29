@@ -4,6 +4,7 @@ from .csv_io import read_observations_csv
 from .observations import Observation
 from .parquet_io import write_as_of_parquet
 from .quality import QualityReport, check_series
+from .replay import ReplayResult, replay_releases
 from .store import ConflictError, IngestResult, PointInTimeStore
 
 __all__ = [
@@ -12,7 +13,9 @@ __all__ = [
     "Observation",
     "PointInTimeStore",
     "QualityReport",
+    "ReplayResult",
     "check_series",
     "read_observations_csv",
+    "replay_releases",
     "write_as_of_parquet",
 ]

@@ -9,6 +9,8 @@ from marketstream import (
     Observation,
     PointInTimeStore,
     check_series,
+    read_observations_csv,
+    replay_releases,
     write_as_of_parquet,
 )
 
@@ -20,8 +22,13 @@ def main() -> None:
         result = store.ingest_csv(DATA)
         print(f"ingested {result.inserted} rows, skipped {result.duplicates} duplicates")
 
-        replay = store.ingest_csv(DATA)
-        print(f"replay inserted {replay.inserted}, skipped {replay.duplicates} duplicates")
+        history = read_observations_csv(DATA)
+        replay = replay_releases(store, history)
+        print(
+            f"replayed {len(replay.release_dates)} release dates,"
+            f" inserted {replay.ingested.inserted},"
+            f" skipped {replay.ingested.duplicates} duplicates"
+        )
 
         for as_of in (date(2024, 4, 26), date(2024, 5, 30), date(2024, 7, 26)):
             rows = store.as_of("SYN:GDP_Q", as_of)
