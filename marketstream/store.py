@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from .csv_io import read_observations_csv
+from .jsonl_io import iter_observations_jsonl
 from .observations import Observation, validate_date, validate_series_id
 
 _SCHEMA = """
@@ -90,6 +91,44 @@ class PointInTimeStore:
     def ingest_csv(self, path: str | Path) -> IngestResult:
         """Read observations from a CSV file and ingest them in one transaction."""
         return self.ingest(read_observations_csv(path))
+
+    def ingest_stream(
+        self,
+        observations: Iterable[Observation],
+        batch_size: int = 1000,
+    ) -> IngestResult:
+        """Ingest observations in batches, one transaction per batch.
+
+        An error in a later batch leaves earlier batches committed. Rows
+        already stored are counted as duplicates, so retrying is safe.
+        """
+        if (
+            isinstance(batch_size, bool)
+            or not isinstance(batch_size, int)
+            or batch_size < 1
+        ):
+            raise ValueError("batch_size must be a positive integer")
+        inserted = 0
+        duplicates = 0
+        batch: list[Observation] = []
+        for item in observations:
+            if not isinstance(item, Observation):
+                raise TypeError("observations must contain Observation records")
+            batch.append(item)
+            if len(batch) == batch_size:
+                result = self.ingest(batch)
+                inserted += result.inserted
+                duplicates += result.duplicates
+                batch = []
+        if batch:
+            result = self.ingest(batch)
+            inserted += result.inserted
+            duplicates += result.duplicates
+        return IngestResult(inserted=inserted, duplicates=duplicates)
+
+    def ingest_jsonl(self, path: str | Path, batch_size: int = 1000) -> IngestResult:
+        """Read observations from a JSON Lines file and ingest them in batches."""
+        return self.ingest_stream(iter_observations_jsonl(path), batch_size)
 
     def as_of(self, series_id: str, as_of: date) -> list[Observation]:
         """Return each period's latest value released on or before as_of."""
