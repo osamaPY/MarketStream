@@ -54,7 +54,10 @@ class Observation:
         validate_date(self.released_at, "released_at")
         if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
             raise ValueError("value must be a finite number")
-        value = float(self.value)
+        try:
+            value = float(self.value)
+        except OverflowError:
+            raise ValueError("value must be a finite number") from None
         if not math.isfinite(value):
             raise ValueError("value must be a finite number")
         object.__setattr__(self, "value", value)

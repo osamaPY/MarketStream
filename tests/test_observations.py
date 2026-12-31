@@ -38,7 +38,7 @@ def test_rejects_bad_released_at(released_at: object) -> None:
 
 @pytest.mark.parametrize(
     "value",
-    [True, False, "1.0", None, float("nan"), float("inf"), float("-inf")],
+    [True, False, "1.0", None, float("nan"), float("inf"), float("-inf"), 10**400],
 )
 def test_rejects_bad_value(value: object) -> None:
     with pytest.raises(ValueError):
