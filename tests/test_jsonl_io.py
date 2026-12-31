@@ -112,6 +112,7 @@ def test_bad_record_reports_line(tmp_path: Path, text: str, message: str) -> Non
         line(series_id=7),
         line(value=float("nan")),
         line(value=float("inf")),
+        line(value=10**400),
     ],
 )
 def test_invalid_field_reports_line(tmp_path: Path, text: str) -> None:

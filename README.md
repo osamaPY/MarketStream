@@ -237,13 +237,13 @@ the optional `parquet` extra (pyarrow).
 Install the tagged release from GitHub:
 
 ```powershell
-pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.6.0"
+pip install "marketstream @ git+https://github.com/osamaPY/MarketStream.git@v0.6.1"
 ```
 
 With Parquet export:
 
 ```powershell
-pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.6.0"
+pip install "marketstream[parquet] @ git+https://github.com/osamaPY/MarketStream.git@v0.6.1"
 ```
 
 For development:
